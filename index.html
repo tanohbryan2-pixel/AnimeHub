@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d16">
+  <title>AnimeHub</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}</style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <main class="max-w-4xl mx-auto px-5 py-10">
+    <div class="rounded-3xl border border-slate-800 bg-slate-900 p-6 sm:p-8">
+      <div class="flex items-center gap-4">
+        <div class="grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 text-3xl">✦</div>
+        <div><h1 class="text-3xl font-extrabold">AnimeHub</h1><p class="text-slate-400">Ton portail d’animation personnel</p></div>
+      </div>
+      <div class="mt-8 grid gap-4 sm:grid-cols-2" id="sites">
+        <a href="https://www.crunchyroll.com" target="_blank" rel="noopener" class="rounded-2xl border border-slate-800 bg-slate-950 p-5 hover:border-indigo-500">Crunchyroll</a>
+        <a href="https://anime-sama.fr" target="_blank" rel="noopener" class="rounded-2xl border border-slate-800 bg-slate-950 p-5 hover:border-indigo-500">Anime-Sama</a>
+        <a href="https://mangaplus.shueisha.co.jp" target="_blank" rel="noopener" class="rounded-2xl border border-slate-800 bg-slate-950 p-5 hover:border-indigo-500">MANGA Plus</a>
+        <a href="https://myanimelist.net" target="_blank" rel="noopener" class="rounded-2xl border border-slate-800 bg-slate-950 p-5 hover:border-indigo-500">MyAnimeList</a>
+      </div>
+      <button id="install" class="mt-8 hidden rounded-xl bg-indigo-600 px-5 py-3 font-semibold">Installer l’application</button>
+    </div>
+  </main>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+    let promptEvent;
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptEvent=e; document.querySelector('#install').classList.remove('hidden'); });
+    document.querySelector('#install').addEventListener('click', async () => { if (!promptEvent) return; promptEvent.prompt(); await promptEvent.userChoice; promptEvent=null; });
+  </script>
+</body>
+</html>
