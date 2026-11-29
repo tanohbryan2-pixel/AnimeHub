@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anime-Hub</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
+<style>
+:root{--bg:#1a1d3b;--surface:#252a54;--line:#363c73;--text:#eef0ff;--muted:#a3a8d6;--accent:#ff7a93;--ok:#7be0b0;
+--font:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 16px 10px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:1.5rem;font-weight:800;letter-spacing:-.03em}
+h1 span{color:var(--accent)}
+input[type=search]{flex:1;min-width:150px;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:10px 16px;font:inherit}
+input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs{display:flex;gap:6px}
+.tab,.chip,.btn{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}
+.tab[aria-pressed=true],.chip[aria-pressed=true],.btn.on{background:var(--accent);border-color:var(--accent);color:#2a0f18;font-weight:600}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-top:10px;scrollbar-width:none}
+.chip{white-space:nowrap;font-size:.85rem;padding:5px 12px}
+main{padding:16px;max-width:1200px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:16px}
+.card{cursor:pointer;background:none;border:0;color:inherit;font:inherit;text-align:left;padding:0}
+.card .img{aspect-ratio:2/3;border-radius:10px;background:var(--surface) center/cover;position:relative;overflow:hidden}
+.card .score{position:absolute;left:8px;bottom:8px;background:rgba(26,29,59,.88);border-radius:6px;padding:2px 7px;font-size:.8rem}
+.card h3{font-size:.9rem;font-weight:600;margin-top:8px;line-height:1.25}
+.card p{font-size:.78rem;color:var(--muted);margin-top:2px}
+.card:hover .img{outline:2px solid var(--accent)}
+.empty{color:var(--muted);padding:40px 0;text-align:center;line-height:1.6}
+#more{display:block;margin:24px auto}
+dialog{border:0;border-radius:16px;background:var(--surface);color:var(--text);width:min(680px,94vw);max-height:90vh;padding:0;overflow:auto}
+dialog::backdrop{background:rgba(10,11,28,.75)}
+.d{display:grid;grid-template-columns:150px 1fr;gap:18px;padding:20px}
+.d img{width:100%;border-radius:10px}
+.d h2{font-size:1.3rem;letter-spacing:-.02em;margin-bottom:4px}
+.meta{color:var(--muted);font-size:.85rem;margin-bottom:10px}
+.syn{font-size:.9rem;line-height:1.55;max-height:9.5em;overflow:auto;margin-bottom:14px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.ep{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.ep button{width:34px;height:34px;padding:0}
+.links a{color:var(--ok);margin-right:12px;font-size:.9rem}
+.close{position:absolute;right:12px;top:10px}
+@media(max-width:520px){.d{grid-template-columns:1fr}.d img{max-width:150px}}
+@media(prefers-reduced-motion:no-preference){.card .img{transition:outline-color .15s}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Anime-<span>Hub</span></h1>
+    <input id="q" type="search" placeholder="Rechercher un anime" aria-label="Rechercher un anime">
+    <div class="tabs">
+      <button class="tab" id="t-disc" aria-pressed="true">Découvrir</button>
+      <button class="tab" id="t-list" aria-pressed="false">Ma liste</button>
+    </div>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="msg"></div>
+  <button class="btn" id="more" hidden>Voir plus</button>
+</main>
+<dialog id="dlg"></dialog>
+
+<script>
+const API="https://graphql.anilist.co";
+const GENRES=["Action","Adventure","Comedy","Drama","Fantasy","Horror","Mahou Shoujo","Mecha","Music","Mystery","Psychological","Romance","Sci-Fi","Slice of Life","Sports","Supernatural","Thriller"];
+const PLATFORMS=[["Crunchyroll","https://www.crunchyroll.com/search?q="],["ADN","https://animationdigitalnetwork.com/search?search="],["Netflix","https://www.netflix.com/search?q="],["Prime Video","https://www.primevideo.com/search/?phrase="],["Disney+","https://www.disneyplus.com/search?q="],["Apple TV+","https://tv.apple.com/search?term="],["myCANAL","https://www.canalplus.com/recherche/?q="],["YouTube","https://www.youtube.com/results?search_query="]];
+const STATUS={todo:"À voir",doing:"En cours",done:"Terminé"};
+const QUERY=`query($s:String,$g:String,$p:Int,$sort:[MediaSort]){Page(page:$p,perPage:24){pageInfo{hasNextPage}
+media(type:ANIME,search:$s,genre:$g,sort:$sort,isAdult:false){id title{romaji english} coverImage{large}
+averageScore episodes format seasonYear genres description(asHtml:false) externalLinks{site url type}}}}`;
+
+let list={};
+try{list=JSON.parse(localStorage.getItem("anime-hub")||"{}")}catch(e){list={}}
+const save=()=>{try{localStorage.setItem("anime-hub",JSON.stringify(list))}catch(e){}};
+
+const $=id=>document.getElementById(id);
+let state={q:"",genre:"",page:1,tab:"disc",more:false,items:[]};
+let cache={};
+
+function el(tag,attrs={},...kids){
+  const n=document.createElement(tag);
+  for(const[k,v]of Object.entries(attrs)){
+    if(k==="class")n.className=v;else if(k.startsWith("on"))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v);
+  }
+  kids.flat().forEach(c=>n.append(c));
+  return n;
+}
+const name=m=>m.title.english||m.title.romaji;
+
+async function fetchPage(){
+  $("msg").textContent="Chargement…";
+  try{
+    const vars={p:state.page,sort:[state.q?"SEARCH_MATCH":"POPULARITY_DESC"]};
+    if(state.q)vars.s=state.q;
+    if(state.genre)vars.g=state.genre;
+    const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:QUERY,variables:vars})});
+    const j=await r.json();
+    const page=j.data.Page;
+    page.media.forEach(m=>cache[m.id]=m);
+    state.items=state.page===1?page.media:state.items.concat(page.media);
+    state.more=page.pageInfo.hasNextPage;
+    $("msg").textContent=state.items.length?"":"Aucun résultat. Essaie un autre titre ou un autre genre.";
+  }catch(e){
+    $("msg").textContent="Impossible de charger le catalogue. Vérifie ta connexion internet et réessaie.";
+  }
+  render();
+}
+
+function card(m,inList){
+  const cover=m.coverImage.large||m.cover;
+  const img=el("div",{class:"img",style:`background-image:url("${cover}")`});
+  if(m.averageScore)img.append(el("span",{class:"score"},"★ "+(m.averageScore/10).toFixed(1)));
+  const sub=inList?`${STATUS[list[m.id].status]} · ép. ${list[m.id].ep}${m.episodes?"/"+m.episodes:""}`:[m.format,m.seasonYear].filter(Boolean).join(" · ");
+  return el("button",{class:"card",onclick:()=>openDlg(m.id)},img,el("h3",{},name(m)),el("p",{},sub));
+}
+
+function render(){
+  const g=$("grid");g.replaceChildren();
+  if(state.tab==="list"){
+    const ids=Object.keys(list);
+    ids.forEach(id=>{const s=list[id];g.append(card({id,title:{romaji:s.title},coverImage:{large:s.cover},episodes:s.episodes,averageScore:null},true))});
+    $("msg").textContent=ids.length?"":"Ta liste est vide. Ouvre un anime et choisis « À voir », « En cours » ou « Terminé ».";
+    $("more").hidden=true;return;
+  }
+  state.items.forEach(m=>g.append(card(m,false)));
+  $("more").hidden=!state.more;
+}
+
+function openDlg(id){
+  const m=cache[id];const d=$("dlg");d.replaceChildren();
+  const s=list[id];
+  const entry=()=>({title:m?name(m):s.title,cover:m?m.coverImage.large:s.cover,episodes:m?m.episodes:s.episodes});
+  const body=el("div",{});
+  const info=m||{title:{romaji:s.title},coverImage:{large:s.cover},genres:[],externalLinks:[],episodes:s.episodes};
+  body.append(el("h2",{},name(info)));
+  body.append(el("p",{class:"meta"},[info.format,info.seasonYear,info.episodes?info.episodes+" épisodes":"",info.averageScore?"★ "+(info.averageScore/10).toFixed(1):""].filter(Boolean).join(" · ")));
+  if(info.description)body.append(el("p",{class:"syn"},info.description.replace(/<[^>]+>/g," ")));
+  const row=el("div",{class:"row"});
+  const epWrap=el("div",{class:"ep"});
+  const refresh=()=>{
+    row.replaceChildren();epWrap.replaceChildren();
+    Object.entries(STATUS).forEach(([k,label])=>{
+      row.append(el("button",{class:"btn"+(list[id]&&list[id].status===k?" on":""),onclick:()=>{
+        if(list[id]&&list[id].status===k)delete list[id];
+        else list[id]={...(list[id]||{ep:0}),...entry(),status:k};
+        save();render();refresh();
+      }},label));
+    });
+    if(list[id]){
+      const set=n=>{const max=list[id].episodes||9999;list[id].ep=Math.max(0,Math.min(max,n));save();render();refresh()};
+      epWrap.append("Épisodes vus",
+        el("button",{class:"btn","aria-label":"Moins un épisode",onclick:()=>set(list[id].ep-1)},"−"),
+        el("strong",{},String(list[id].ep)),
+        el("button",{class:"btn","aria-label":"Plus un épisode",onclick:()=>set(list[id].ep+1)},"+"));
+    }
+  };
+  refresh();
+  body.append(row,epWrap);
+  const links=(info.externalLinks||[]).filter(l=>l.type==="STREAMING");
+  const lw=el("div",{class:"links"});
+  if(links.length){
+    lw.append(el("p",{class:"meta"},"Regarder légalement :"));
+    links.forEach(l=>lw.append(el("a",{href:l.url,target:"_blank",rel:"noopener noreferrer"},l.site)));
+  }
+  body.append(lw);
+  const sw=el("div",{class:"links"});
+  sw.append(el("p",{class:"meta"},"Chercher ce titre sur :"));
+  PLATFORMS.forEach(([n,u])=>sw.append(el("a",{href:u+encodeURIComponent(name(info)),target:"_blank",rel:"noopener noreferrer"},n)));
+  body.append(sw);
+  d.append(el("button",{class:"btn close",onclick:()=>d.close(),"aria-label":"Fermer"},"✕"),
+    el("div",{class:"d"},el("img",{src:info.coverImage.large,alt:""}),body));
+  d.showModal();
+}
+
+function setTab(t){
+  state.tab=t;
+  $("t-disc").setAttribute("aria-pressed",t==="disc");
+  $("t-list").setAttribute("aria-pressed",t==="list");
+  $("chips").hidden=t==="list";
+  if(t==="disc"&&!state.items.length)fetchPage();else render();
+}
+function runSearch(){state.page=1;state.items=[];setTab("disc");if(state.items.length===0)fetchPage()}
+
+// chips
+const all=el("button",{class:"chip","aria-pressed":"true",onclick:()=>pick("",all)},"Tous");
+$("chips").append(all);
+const chipEls=[all];
+GENRES.forEach(g=>{const c=el("button",{class:"chip","aria-pressed":"false",onclick:()=>pick(g,c)},g);chipEls.push(c);$("chips").append(c)});
+function pick(g,c){state.genre=g;chipEls.forEach(x=>x.setAttribute("aria-pressed",x===c));runSearch()}
+
+let timer;
+$("q").addEventListener("input",e=>{clearTimeout(timer);timer=setTimeout(()=>{state.q=e.target.value.trim();runSearch()},400)});
+$("t-disc").onclick=()=>setTab("disc");
+$("t-list").onclick=()=>setTab("list");
+$("more").onclick=()=>{state.page++;fetchPage()};
+fetchPage();
+</script>
+</body>
+</html>
